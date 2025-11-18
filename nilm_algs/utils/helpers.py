@@ -6,6 +6,19 @@ import matplotlib.pyplot as plt
 import json
 from pathlib import Path
 
+# Re-export resampling functions for convenience
+from nilm_algs.utils.resampling import resample_data, align_to_interval, estimate_interval
+
+__all__ = [
+    "plot_predictions",
+    "save_results",
+    "load_results",
+    "print_algorithm_comparison",
+    "resample_data",
+    "align_to_interval",
+    "estimate_interval",
+]
+
 
 def plot_predictions(
     y_true: Dict[str, np.ndarray],

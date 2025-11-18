@@ -106,6 +106,105 @@ class BaseNILMAlgorithm(ABC):
         """
         pass
 
+    def disaggregate_realtime(
+        self, X: np.ndarray, interval_seconds: float = 1.0, **kwargs
+    ) -> Dict[str, np.ndarray]:
+        """
+        Disaggregate in real-time mode (optimized for streaming data).
+
+        This method processes data with minimal buffering for low-latency applications.
+        Default implementation calls disaggregate(), but algorithms can override
+        for optimized real-time processing.
+
+        Args:
+            X: Aggregate power (single value or small buffer)
+            interval_seconds: Data interval in seconds
+            **kwargs: Additional parameters
+
+        Returns:
+            Dictionary mapping appliance names to estimated power
+        """
+        # Ensure X is numpy array
+        if isinstance(X, (int, float)):
+            X = np.array([X])
+        elif not isinstance(X, np.ndarray):
+            X = np.array(X)
+
+        # Call standard disaggregate
+        return self.disaggregate(X, **kwargs)
+
+    def disaggregate_batch(
+        self,
+        X: np.ndarray,
+        source_interval_seconds: float = 6.0,
+        target_interval_seconds: Optional[float] = None,
+        batch_size: Optional[int] = None,
+        **kwargs,
+    ) -> Dict[str, np.ndarray]:
+        """
+        Disaggregate in batch mode (optimized for historical data).
+
+        Args:
+            X: Aggregate power consumption
+            source_interval_seconds: Interval of source data
+            target_interval_seconds: Desired output interval (None = same as source)
+            batch_size: Processing batch size (for deep learning models)
+            **kwargs: Additional parameters
+
+        Returns:
+            Dictionary mapping appliance names to estimated power
+        """
+        # If resampling needed
+        if target_interval_seconds and target_interval_seconds != source_interval_seconds:
+            from nilm_algs.utils.resampling import resample_data
+
+            X = resample_data(
+                X,
+                source_interval=source_interval_seconds,
+                target_interval=target_interval_seconds,
+            )
+
+        # Call standard disaggregate
+        return self.disaggregate(X, **kwargs)
+
+    def disaggregate_with_resampling(
+        self,
+        X: np.ndarray,
+        source_interval: float,
+        model_interval: float,
+        **kwargs,
+    ) -> Dict[str, np.ndarray]:
+        """
+        Disaggregate with automatic resampling to model's expected interval.
+
+        Args:
+            X: Aggregate power consumption
+            source_interval: Interval of your data (seconds)
+            model_interval: Interval the model was trained on (seconds)
+            **kwargs: Additional parameters
+
+        Returns:
+            Dictionary mapping appliance names to estimated power (at source_interval)
+        """
+        from nilm_algs.utils.resampling import resample_data
+
+        # Resample to model interval
+        X_resampled = resample_data(X, source_interval, model_interval)
+
+        # Disaggregate
+        predictions = self.disaggregate(X_resampled, **kwargs)
+
+        # Resample back to original interval if needed
+        if source_interval != model_interval:
+            predictions_resampled = {}
+            for appliance, power in predictions.items():
+                predictions_resampled[appliance] = resample_data(
+                    power, model_interval, source_interval
+                )
+            return predictions_resampled
+
+        return predictions
+
     def __str__(self) -> str:
         return f"{self.name}(trained={self.is_trained})"
 
